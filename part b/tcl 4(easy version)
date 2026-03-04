@@ -1,0 +1,89 @@
+set ns [new Simulator]
+
+# Open trace and nam files
+set ntrace [open ess.tr w]
+$ns trace-all $ntrace
+set namfile [open ess.nam w]
+$ns namtrace-all-wireless $namfile 500 500
+
+set topo [new Topography]
+$topo load_flatgrid 500 500
+
+# Termination Procedure
+proc finish {} {
+    global ns ntrace namfile
+    $ns flush-trace
+    close $ntrace
+    close $namfile
+    exec nam ess.nam &
+    exit 0
+}
+
+
+
+# Basic Wireless Configuration
+$ns node-config -adhocRouting DSDV \
+                -llType LL \
+                -macType Mac/802_11 \
+                -ifqType Queue/DropTail \
+                -ifqLen 50 \
+                -phyType Phy/WirelessPhy \
+                -channelType Channel/WirelessChannel \
+                -propType Propagation/TwoRayGround \
+                -antType Antenna/OmniAntenna \
+                -topoInstance $topo \
+                -agentTrace ON
+
+# Create God object for 4 nodes
+create-god 4
+
+# Manually create 4 nodes
+set n0 [$ns node]
+set n1 [$ns node]
+set n2 [$ns node]
+set n3 [$ns node]
+
+# Set node positions (must be within the 500x500 grid)
+$n0 set X_ 100.0; $n0 set Y_ 100.0; $n0 set Z_ 0.0
+$n1 set X_ 200.0; $n1 set Y_ 200.0; $n1 set Z_ 0.0
+$n2 set X_ 300.0; $n2 set Y_ 300.0; $n2 set Z_ 0.0
+$n3 set X_ 400.0; $n3 set Y_ 400.0; $n3 set Z_ 0.0
+
+# Define traffic: UDP connection from Node 0 to Node 1
+set udp [new Agent/UDP]
+$ns attach-agent $n0 $udp
+set null [new Agent/Null]
+$ns attach-agent $n1 $null
+$ns connect $udp $null
+
+# Set up CBR (Constant Bit Rate) traffic
+set cbr [new Application/Traffic/CBR]
+
+$cbr set packetSize_ 1000
+$cbr set rate_ 1Mb
+$cbr attach-agent $udp
+
+
+
+# Schedule Events
+$ns at 1.0 "$cbr start"
+$ns at 4.0 "$cbr stop"
+$ns at 5.0 "finish"
+
+$ns run
+
+
+
+BEGIN {
+    received = 0;
+}
+{
+    if($1 == "r" && $4 == "AGT" && $7 == "cbr") {
+        received++;
+    }
+}
+END {
+    print "--- Simulation Results ---";
+    print "Packets Successfully Received: " received;
+    print "Throughput: " (received * 1000 * 8) / (3.0 * 1000000) " Mbps";
+}
